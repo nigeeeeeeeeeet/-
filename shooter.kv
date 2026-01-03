@@ -1,0 +1,517 @@
+#:set color_cosmos 0.2, 0, 0.1, 1
+
+
+<MainScreen>:
+    MDFloatLayout:
+        # Анимированный фон
+        canvas.before:
+            Color:
+                rgba: 0.05, 0, 0.15, 1
+            Rectangle:
+                size: self.size
+                pos: self.pos
+            Color:
+                rgba: 0.1, 0.05, 0.2, 0.3
+            Ellipse:
+                size: dp(200), dp(200)
+                pos: dp(50), dp(100)
+            Color:
+                rgba: 0.2, 0.1, 0.3, 0.2
+            Ellipse:
+                size: dp(150), dp(150)
+                pos: self.width - dp(200), self.height - dp(250)
+            Color:
+                rgba: 0.15, 0.05, 0.25, 0.25
+            Ellipse:
+                size: dp(180), dp(180)
+                pos: self.width - dp(300), dp(150)
+        
+        # Кнопка настроек в правом верхнем углу
+        MDIconButton:
+            icon: "cog"
+            pos_hint: {"right": 0.95, "top": 0.95}
+            size_hint: None, None
+            size: dp(100), dp(100)
+            md_bg_color: app.theme_cls.primary_color
+            icon_color: 1, 1, 1, 1
+            ripple_color: 1, 1, 1, 0.3
+            elevation: 12
+            shadow_radius: dp(20)
+            shadow_offset: (0, dp(5))
+            icon_size: '60sp'
+            on_press:
+                root.manager.current = 'settings'
+        
+        MDBoxLayout: 
+            orientation: 'vertical'     
+            padding: '40dp' 
+            spacing: '40dp'
+            pos_hint: {'center_x': 0.5, 'center_y': 0.5}
+            size_hint: 0.9, 0.9
+            
+            # Заголовок игры
+            MDLabel:
+                text: "КОСМИЧЕСКАЯ\nСТРЕЯЛКА"
+                font_size: '48sp'
+                bold: True
+                color: app.theme_cls.primary_color
+                halign: 'center'
+                size_hint_y: None
+                height: dp(120)
+                canvas.before:
+                    Color:
+                        rgba: 0, 0, 0, 0.3
+                    RoundedRectangle:
+                        size: self.width + dp(80), self.height + dp(50)
+                        pos: self.x - dp(40), self.y - dp(25)
+                        radius: [dp(15)]
+            
+            # Логотип ракеты
+            MDFloatLayout:
+                size_hint_y: None
+                height: dp(250)
+                
+                Image:
+                    source: 'assets/images/rocket.png'
+                    size_hint: None, None
+                    size: dp(180), dp(180)
+                    pos_hint: {'center_x': 0.5, 'center_y': 0.5}
+                    allow_stretch: True
+            
+            # Кнопка PLAY с улучшенным дизайном
+            MDRaisedButton:
+                text: "PLAY"
+                font_size: '42sp'
+                bold: True
+                size_hint: None, None
+                width: dp(280)
+                height: dp(90)
+                pos_hint: {'center_x': 0.5}
+                md_bg_color: app.theme_cls.primary_color
+                text_color: 1, 1, 1, 1
+                elevation: 15
+                shadow_radius: dp(25)
+                shadow_offset: (0, dp(6))
+                ripple_color: 1, 1, 1, 0.4
+                canvas.after:
+                    Color:
+                        rgba: 1, 1, 1, 0.15
+                    RoundedRectangle:
+                        size: self.size
+                        pos: self.pos
+                        radius: [dp(15)]
+                on_press:
+                    root.manager.current = 'game'
+            
+            # Информация о версии
+            MDLabel:
+                text: "v1.0 • SPACE SHOOTER"
+                font_size: '16sp'
+                color: app.theme_cls.secondary_text_color
+                halign: 'center'
+                size_hint_y: None
+                height: dp(30)
+
+<Ship>:
+    size_hint: None, None
+    # canvas.before:
+    #     Color: 
+    #         rgba: 1, 0, 0, 1
+    #     Rectangle:
+    #         size: self.size
+    #         pos: self.pos
+
+<PlayerShip>:
+    source: 'assets/images/rocket.png'
+    size: dp(100), dp(243)
+
+
+<EnemyShip@Ship>:
+    source: 'assets/images/ufo.png'
+
+<GameScreen>:
+    MDFloatLayout:
+        md_bg_color: color_cosmos
+        MDFloatLayout:
+            id: game
+            MDFloatLayout:
+                id: back
+            MDFloatLayout:
+                id: front
+                PlayerShip:  
+                    id: ship
+                    pos: root.center_x, dp(50)     
+
+        MDFloatLayout:
+            id: interface
+            MDBoxLayout:
+                spacing: dp(50)
+                padding: dp(20)
+                pos_hint: {"top": 1}
+                size_hint_y: None
+                height: dp(50)
+                MDLabel:
+                    id: player_name_label
+                    text: "Игрок"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.primary_color
+                    size_hint_x: None
+                    width: self.texture_size[0]
+                MDLabel:
+                    id: score_label
+                    text: "SCORE: 0"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.accent_color
+                    size_hint_x: None
+                    width: self.texture_size[0]
+                MDLabel:
+                    id: wave_label
+                    text: "WAVE: 1"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.primary_color
+                    size_hint_x: None
+                    width: self.texture_size[0]
+                MDIcon:
+                    icon: "heart"
+                    font_size: '60sp'
+                    size_hint: None, None
+                    pos_hint: {"top": 1}
+                    color: 1, 0, 0, 1
+                MDProgressBar:
+                    id: hp_status
+                    value:  (ship.hp / ship.max_hp) * 100
+                    height: '50dp'
+                    size_hint_y: None
+                    pos_hint: {"top": 1}
+                    color: app.theme_cls.accent_color
+                    elevation: 4
+                    shadow_radius: dp(8)
+                    shadow_offset: (0, dp(2))
+                    canvas.before:
+                        Color:
+                            rgba: 0.2, 0.2, 0.2, 1
+                        RoundedRectangle:
+                            size: self.size
+                            pos: self.pos
+                            radius: [dp(25)]
+                MDFloatingActionButton:
+                    icon: "pause"
+                    md_bg_color: app.theme_cls.error_color
+                    icon_color: 1, 1, 1, 1
+                    elevation: 8
+                    shadow_radius: dp(15)
+                    shadow_offset: (0, dp(3))
+                    pos_hint: {'top': 1, 'right': 1}
+                    size_hint: None, None
+                    size: dp(50), dp(50)
+                    on_press: root.show_menu()
+
+            MDBoxLayout:
+                spacing: dp(20)
+                padding: dp(20)
+                pos_hint: {'center_x': 0.5, 'bottom': 1}
+                adaptive_height: True
+                MDFloatingActionButton:
+                    icon: "arrow-left-bold"
+                    md_bg_color: app.theme_cls.primary_color
+                    icon_color: 1, 1, 1, 1
+                    elevation: 8
+                    shadow_radius: dp(15)
+                    shadow_offset: (0, dp(3))
+                    on_press: root.pressKey('left')
+                    on_release: root.releaseKey('left')
+                    size_hint: None, None
+                    size: dp(60), dp(60)
+
+                MDFloatingActionButton:
+                    icon: "arrow-right-bold"
+                    md_bg_color: app.theme_cls.primary_color
+                    icon_color: 1, 1, 1, 1
+                    elevation: 8
+                    shadow_radius: dp(15)
+                    shadow_offset: (0, dp(3))
+                    on_press: root.pressKey('right')
+                    on_release: root.releaseKey('right')
+                    size_hint: None, None
+                    size: dp(60), dp(60)
+                
+                Widget:
+                    size_hint_x: 0.5
+                    
+                MDFloatingActionButton:
+                    icon: "rocket-launch"
+                    md_bg_color: app.theme_cls.accent_color
+                    icon_color: 1, 1, 1, 1
+                    elevation: 10
+                    shadow_radius: dp(18)
+                    shadow_offset: (0, dp(4))
+                    on_press: root.pressKey('shot')
+                    on_release: root.releaseKey('shot')
+                    size_hint: None, None
+                    size: dp(70), dp(70)
+
+
+<Shot>:
+    size_hint: None, None
+    size: 20, 20
+    md_bg_color: app.theme_cls.accent_color
+    canvas.before:
+        Color:
+            rgba: app.theme_cls.accent_color
+        Ellipse:
+            size: self.size
+            pos: self.pos
+        Color:
+            rgba: 1, 1, 1, 0.3
+        Ellipse:
+            size: self.width * 0.6, self.height * 0.6
+            pos: self.center_x - self.width * 0.3, self.center_y - self.height * 0.3
+
+
+<GameOverScreen>:
+    MDBoxLayout: 
+        orientation: 'vertical'     
+        padding: '50dp' 
+        spacing: '30dp'
+        MDLabel:
+            text: "GAME OVER"
+            font_size: '100sp'
+            color: app.theme_cls.error_color
+            halign: 'center'
+            bold: True
+        MDIcon:
+            icon: "skull-crossbones"
+            font_size: '220sp'
+            size_hint: None, None
+            pos_hint: {'center_x': 0.5}
+            color: app.theme_cls.error_color
+        Widget:
+            size_hint_y: 0.5
+        MDRaisedButton:
+            text: "MENU"
+            font_size: '48sp'
+            pos_hint: {'center_x': 0.5}
+            size_hint: None, None
+            width: dp(250)
+            height: dp(80)
+            md_bg_color: app.theme_cls.primary_color
+            text_color: 1, 1, 1, 1
+            elevation: 12
+            shadow_radius: dp(20)
+            shadow_offset: (0, dp(4))
+            ripple_color: 1, 1, 1, 0.3
+            canvas.after:
+                Color:
+                    rgba: 1, 1, 1, 0.1
+                RoundedRectangle:
+                    size: self.size
+                    pos: self.pos
+                    radius: [dp(10)]
+            on_press:
+                root.manager.current = 'main'
+
+
+<SettingsScreen>:
+    MDBoxLayout:
+        orientation: 'vertical'
+        padding: '30dp'
+        spacing: '20dp'
+        
+        MDBoxLayout:
+            orientation: 'horizontal'
+            size_hint_y: None
+            height: dp(60)
+            padding: '10dp'
+            
+            MDIconButton:
+                icon: "arrow-left"
+                size_hint: None, None
+                size: dp(50), dp(50)
+                md_bg_color: app.theme_cls.primary_color
+                icon_color: 1, 1, 1, 1
+                on_press:
+                    root.manager.current = 'main'
+            
+            MDLabel:
+                text: "НАСТРОЙКИ"
+                font_size: '32sp'
+                bold: True
+                color: app.theme_cls.primary_color
+                halign: 'center'
+                size_hint_x: 0.8
+        
+        ScrollView:
+            MDBoxLayout:
+                orientation: 'vertical'
+                padding: '20dp'
+                spacing: '15dp'
+                size_hint_y: None
+                height: self.minimum_height
+                    
+                    # Имя игрока
+                MDSeparator:
+                    height: dp(2)
+                    
+                MDLabel:
+                    text: "Имя игрока"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.text_color
+                    size_hint_y: None
+                    height: dp(40)
+                
+                MDTextField:
+                    id: name_input
+                    hint_text: "Введите ваше имя"
+                    text: "Игрок"
+                    size_hint_y: None
+                    height: dp(50)
+                    font_size: '18sp'
+                    color: app.theme_cls.text_color
+                    on_text: root.save_name(self.text)
+                
+                # Звук
+                MDSeparator:
+                    height: dp(2)
+                    
+                MDLabel:
+                    text: "Звук"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.text_color
+                    size_hint_y: None
+                    height: dp(40)
+                
+                MDBoxLayout:
+                    orientation: 'horizontal'
+                    spacing: '10dp'
+                    size_hint_y: None
+                    height: dp(50)
+                    
+                    MDRaisedButton:
+                        id: sound_on_btn
+                        text: "ВКЛ"
+                        size_hint_x: 1
+                        md_bg_color: app.theme_cls.primary_color
+                        on_press: root.toggle_sound(True)
+                        
+                    MDRaisedButton:
+                        id: sound_off_btn
+                        text: "ВЫКЛ"
+                        size_hint_x: 1
+                        md_bg_color: 0.5, 0.5, 0.5, 1
+                        on_press: root.toggle_sound(False)
+                
+                MDSlider:
+                    id: sound_slider
+                    min: 0
+                    max: 100
+                    value: 50
+                    size_hint_y: None
+                    height: dp(50)
+                    color: app.theme_cls.primary_color
+                    on_value: root.update_volume(self.value)
+                
+                MDLabel:
+                    id: volume_label
+                    text: "Громкость: 50%"
+                    font_size: '18sp'
+                    color: app.theme_cls.secondary_text_color
+                    size_hint_y: None
+                    height: dp(30)
+                    halign: 'center'
+                
+                # Сложность
+                MDSeparator:
+                    height: dp(2)
+                    
+                MDLabel:
+                    text: "Сложность"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.text_color
+                    size_hint_y: None
+                    height: dp(40)
+                
+                MDBoxLayout:
+                    orientation: 'horizontal'
+                    spacing: '10dp'
+                    size_hint_y: None
+                    height: dp(50)
+                    
+                    MDRaisedButton:
+                        id: easy_btn
+                        text: "ЛЕГКО"
+                        size_hint_x: 1
+                        md_bg_color: 0.5, 0.5, 0.5, 1
+                        on_press: root.set_difficulty('easy')
+                    
+                    MDRaisedButton:
+                        id: normal_btn
+                        text: "НОРМ"
+                        size_hint_x: 1
+                        md_bg_color: app.theme_cls.primary_color
+                        on_press: root.set_difficulty('normal')
+                    
+                    MDRaisedButton:
+                        id: hard_btn
+                        text: "СЛОЖНО"
+                        size_hint_x: 1
+                        md_bg_color: 0.5, 0.5, 0.5, 1
+                        on_press: root.set_difficulty('hard')
+                
+                # Тема
+                MDSeparator:
+                    height: dp(2)
+                    
+                MDLabel:
+                    text: "Тема оформления"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.text_color
+                    size_hint_y: None
+                    height: dp(40)
+                
+                MDBoxLayout:
+                    orientation: 'horizontal'
+                    spacing: '10dp'
+                    size_hint_y: None
+                    height: dp(50)
+                    
+                    MDRaisedButton:
+                        id: dark_theme_btn
+                        text: "ТЕМНАЯ"
+                        size_hint_x: 1
+                        md_bg_color: app.theme_cls.primary_color
+                        on_press: root.set_theme('Dark')
+                    
+                    MDRaisedButton:
+                        id: light_theme_btn
+                        text: "СВЕТЛАЯ"
+                        size_hint_x: 1
+                        md_bg_color: 0.5, 0.5, 0.5, 1
+                        text_color: 1, 1, 1, 1
+                        on_press: root.set_theme('Light')
+                
+                # Управление
+                MDSeparator:
+                    height: dp(2)
+                    
+                MDLabel:
+                    text: "Управление"
+                    font_size: '24sp'
+                    bold: True
+                    color: app.theme_cls.text_color
+                    size_hint_y: None
+                    height: dp(40)
+                
+                MDLabel:
+                    text: "Используйте кнопки на экране или клавиши:\\n← → для движения, ПРОБЕЛ для стрельбы"
+                    font_size: '16sp'
+                    color: app.theme_cls.secondary_text_color
+                    size_hint_y: None
+                    height: dp(80)
+                    halign: 'center'
