@@ -16,9 +16,10 @@ from kivy.properties import NumericProperty, ObjectProperty, ListProperty
 from kivymd.uix.floatlayout import MDFloatLayout
 from kivymd.uix.fitimage import FitImage
 from kivy.animation import Animation
-from kivy.graphics import Color, Ellipse, Rectangle
+from kivy.graphics import Color, Ellipse, Rectangle, PushMatrix, PopMatrix, Rotate, Translate
 from kivy.core.audio import SoundLoader
-from math import cos, sin, radians
+from math import cos, sin, radians, sqrt
+from kivy.vector import Vector
 
 
 FPS = 60
@@ -172,7 +173,17 @@ class EnemyShip(Ship):
         self.y -= self.speed
         
         if self._last_shot >= self.fire_rate:
+            # Все враги стреляют с разной вероятностью
+            shoot_chance = 0.02  # 2% шанс каждый кадр для обычных врагов
+            
             if self.enemy_type == 'shooting':
+                shoot_chance = 0.05  # 5% для стреляющих врагов
+            elif self.enemy_type == 'fast':
+                shoot_chance = 0.01  # 1% для быстрых врагов
+            elif self.enemy_type == 'armored':
+                shoot_chance = 0.03  # 3% для бронированных врагов
+                
+            if uniform(0, 1) < shoot_chance:
                 self.shot()
 
 class BossShip(EnemyShip):
@@ -195,6 +206,65 @@ class BossShip(EnemyShip):
             self.parent.add_widget(shot)
         self._last_shot = 0
 
+class DebrisParticle:
+    def __init__(self, pos, velocity, rotation_speed, color, size, lifetime):
+        self.pos = list(pos)
+        self.velocity = list(velocity)
+        self.rotation = 0
+        self.rotation_speed = rotation_speed
+        self.color = color
+        self.size = size
+        self.lifetime = lifetime
+        self.max_lifetime = lifetime
+        self.initial_size = size
+        
+    def update(self, dt):
+        self.pos[0] += self.velocity[0] * dt
+        self.pos[1] += self.velocity[1] * dt
+        self.rotation += self.rotation_speed * dt
+        self.lifetime -= dt
+        
+        # Замедление
+        self.velocity[0] *= 0.99
+        self.velocity[1] *= 0.99
+        
+        # Гравитация
+        self.velocity[1] -= 100 * dt
+        
+        # Вращение размера
+        progress = 1 - (self.lifetime / self.max_lifetime)
+        self.size = self.initial_size * (1 - progress * 0.3)
+        
+        return self.lifetime > 0
+
+class Particle:
+    def __init__(self, pos, velocity, color, size, lifetime):
+        self.pos = list(pos)
+        self.velocity = list(velocity)
+        self.color = color
+        self.size = size
+        self.lifetime = lifetime
+        self.max_lifetime = lifetime
+        self.initial_size = size
+        
+    def update(self, dt):
+        self.pos[0] += self.velocity[0] * dt
+        self.pos[1] += self.velocity[1] * dt
+        self.lifetime -= dt
+        
+        # Замедление частиц
+        self.velocity[0] *= 0.98
+        self.velocity[1] *= 0.98
+        
+        # Гравитация
+        self.velocity[1] -= 50 * dt
+        
+        # Изменение размера
+        progress = 1 - (self.lifetime / self.max_lifetime)
+        self.size = self.initial_size * (1 - progress * 0.5)
+        
+        return self.lifetime > 0
+
 class ExplosionAnimation(MDWidget):
     def __init__(self, pos, size='normal', **kwargs):
         super().__init__(**kwargs)
@@ -203,34 +273,107 @@ class ExplosionAnimation(MDWidget):
         self.source = 'assets/explosion-12681.gif'
         self.allow_stretch = True
         self.keep_ratio = False
-        self.anim_duration = 1.0  # Длительность анимации
+        self.anim_duration = 1.5 if size == 'large' else 1.0
         self.time_alive = 0
         self.opacity = 1.0
+        self.particles = []
+        self.debris_particles = []
+        self.shockwave_radius = 0
+        self.max_shockwave_radius = self.size[0] * 1.5
+        
+        # Создаем частицы и обломки
+        self.create_particles()
+        self.create_debris()
         
         # Добавляем визуальный эффект - прямоугольник с цветом взрыва
         with self.canvas.before:
-            Color(1, 0.5, 0, 0.8)  # Оранжевый цвет взрыва
+            Color(1, 0.5, 0, 0.8)
             self.rect = Rectangle(pos=self.pos, size=self.size)
+            
+        # Ударная волна
+        with self.canvas.before:
+            self.shockwave_color = Color(1, 1, 1, 0.3)
+            self.shockwave = Ellipse(pos=self.center, size=(0, 0))
+            
+    def create_debris(self):
+        debris_count = 8 if self.size[0] > dp(100) else 5
         
+        for i in range(debris_count):
+            angle = uniform(0, 360)
+            speed = uniform(150, 400)
+            velocity = [
+                cos(radians(angle)) * speed,
+                sin(radians(angle)) * speed
+            ]
+            
+            # Серые цвета для обломков
+            gray_shade = uniform(0.3, 0.7)
+            color = (gray_shade, gray_shade, gray_shade, 1)
+            size = uniform(dp(4), dp(12))
+            lifetime = uniform(0.8, 1.5)
+            rotation_speed = uniform(-360, 360)  # градусов в секунду
+            
+            debris = DebrisParticle(
+                pos=[self.center_x, self.center_y],
+                velocity=velocity,
+                rotation_speed=rotation_speed,
+                color=color,
+                size=size,
+                lifetime=lifetime
+            )
+            self.debris_particles.append(debris)
+            
+    def create_particles(self):
+        particle_count = 30 if self.size[0] > dp(100) else 20
+        
+        for i in range(particle_count):
+            angle = (i / particle_count) * 360 + uniform(-10, 10)
+            speed = uniform(100, 300)
+            velocity = [
+                cos(radians(angle)) * speed,
+                sin(radians(angle)) * speed
+            ]
+            
+            # Разнообразные цвета частиц
+            colors = [
+                (1, 0.8, 0, 1),  # Желтый
+                (1, 0.4, 0, 1),  # Оранжевый
+                (1, 0, 0, 1),    # Красный
+                (0.8, 0.8, 1, 1) # Голубой (для пламени)
+            ]
+            color = choice(colors)
+            size = uniform(dp(2), dp(8))
+            lifetime = uniform(0.5, 1.2)
+            
+            particle = Particle(
+                pos=[self.center_x, self.center_y],
+                velocity=velocity,
+                color=color,
+                size=size,
+                lifetime=lifetime
+            )
+            self.particles.append(particle)
+            
     def get_explosion_size(self, size):
         if size == 'small':
-            return dp(60), dp(60)
+            return dp(80), dp(80)
         elif size == 'large':
-            return dp(150), dp(150)
+            return dp(200), dp(200)
         else:  # normal
-            return dp(100), dp(100)
+            return dp(120), dp(120)
             
     def update(self, dt):
         self.time_alive += dt
+        progress = self.time_alive / self.anim_duration
         
         # Анимация появления и исчезновения
-        if self.time_alive < 0.2:
-            self.opacity = self.time_alive / 0.2
-        elif self.time_alive > self.anim_duration - 0.2:
-            self.opacity = (self.anim_duration - self.time_alive) / 0.2
+        if self.time_alive < 0.1:
+            self.opacity = self.time_alive / 0.1
+        elif self.time_alive > self.anim_duration - 0.3:
+            self.opacity = (self.anim_duration - self.time_alive) / 0.3
             
         # Анимация расширения для эффекта взрыва
-        scale = 1.0 + (self.time_alive / self.anim_duration) * 0.5
+        scale = 1.0 + progress * 0.8
         current_size = [self.size[0] * scale, self.size[1] * scale]
         current_pos = [
             self.pos[0] - (current_size[0] - self.size[0]) / 2,
@@ -241,42 +384,129 @@ class ExplosionAnimation(MDWidget):
         self.rect.pos = current_pos
         self.rect.size = current_size
         
-        # Изменяем цвет во времени
-        progress = self.time_alive / self.anim_duration
-        if progress < 0.5:
-            # От оранжевого к желтому
-            r = 1.0
-            g = 0.5 + progress * 0.5
-            b = progress * 0.5
+        # Ударная волна
+        if progress < 0.3:
+            self.shockwave_radius = self.max_shockwave_radius * (progress / 0.3)
+            shockwave_size = (self.shockwave_radius * 2, self.shockwave_radius * 2)
+            shockwave_pos = [
+                self.center_x - self.shockwave_radius,
+                self.center_y - self.shockwave_radius
+            ]
+            self.shockwave.pos = shockwave_pos
+            self.shockwave.size = shockwave_size
+            self.shockwave_color.rgba = (1, 1, 1, (1 - progress / 0.3) * 0.5)
         else:
-            # От желтого к красному
+            self.shockwave_color.rgba = (1, 1, 1, 0)
+            
+        # Динамическое изменение цвета
+        if progress < 0.3:
+            # Бело-желтый взрыв
             r = 1.0
-            g = 1.0 - (progress - 0.5) * 1.0
-            b = 0.5 - (progress - 0.5) * 0.5
+            g = 1.0
+            b = 0.8 - progress * 2
+        elif progress < 0.6:
+            # Оранжевый
+            local_progress = (progress - 0.3) / 0.3
+            r = 1.0
+            g = 0.8 - local_progress * 0.4
+            b = 0.2 - local_progress * 0.2
+        else:
+            # Красно-черный
+            local_progress = (progress - 0.6) / 0.4
+            r = 1.0 - local_progress * 0.5
+            g = 0.4 - local_progress * 0.4
+            b = 0
             
-        self.canvas.before.children[0].rgba = (r, g, b, self.opacity * 0.8)
-            
+        self.canvas.before.children[0].rgba = (r, g, b, self.opacity * 0.9)
+        
+        # Оптимизированное обновление частиц
+        particles_to_remove = []
+        for particle in self.particles:
+            if not particle.update(dt):
+                particles_to_remove.append(particle)
+                
+        for particle in particles_to_remove:
+            self.particles.remove(particle)
+                
+        # Оптимизированное обновление обломков
+        debris_to_remove = []
+        for debris in self.debris_particles:
+            if not debris.update(dt):
+                debris_to_remove.append(debris)
+                
+        for debris in debris_to_remove:
+            self.debris_particles.remove(debris)
+                
         return self.time_alive < self.anim_duration
+        
+    def draw_particles(self):
+        """Отрисовка частиц на собственном канвасе"""
+        self.canvas.after.clear()
+        with self.canvas.after:
+            # Рисуем огненные частицы
+            for particle in self.particles:
+                alpha = particle.lifetime / particle.max_lifetime
+                color = (*particle.color[:3], alpha)
+                Color(*color)
+                Ellipse(
+                    pos=[particle.pos[0] - particle.size/2, particle.pos[1] - particle.size/2],
+                    size=[particle.size, particle.size]
+                )
+            
+            # Рисуем обломки
+            for debris in self.debris_particles:
+                alpha = debris.lifetime / debris.max_lifetime
+                color = (*debris.color[:3], alpha)
+                Color(*color)
+                
+                # Сохраняем матрицу трансформации
+                PushMatrix()
+                Translate(debris.pos[0], debris.pos[1])
+                Rotate(angle=debris.rotation)
+                
+                # Рисуем прямоугольный обломок
+                Rectangle(
+                    pos=[-debris.size/2, -debris.size/2],
+                    size=[debris.size, debris.size * 0.6]
+                )
+                
+                # Восстанавливаем матрицу
+                PopMatrix()
 
 class ExplosionSystem:
     def __init__(self):
         self.explosions = []
+        self.screen_shake_intensity = 0
+        self.screen_shake_duration = 0
+        self.shake_offset_x = 0
+        self.shake_offset_y = 0
         
     def create_explosion(self, pos, size='normal'):
         # Получаем размер взрыва для точного центрирования
         if size == 'small':
-            explosion_size = dp(60)
+            explosion_size = dp(80)
         elif size == 'large':
-            explosion_size = dp(150)
+            explosion_size = dp(200)
         else:  # normal
-            explosion_size = dp(100)
+            explosion_size = dp(120)
             
         explosion = ExplosionAnimation(
             pos=[pos[0] - explosion_size/2, pos[1] - explosion_size/2],  # Точный центр
             size=size
         )
         self.explosions.append(explosion)
+        
+        # Добавляем тряску экрана для больших взрывов
+        if size == 'large':
+            self.add_screen_shake(intensity=dp(15), duration=0.4)
+        elif size == 'normal':
+            self.add_screen_shake(intensity=dp(8), duration=0.25)
+            
         return explosion
+        
+    def add_screen_shake(self, intensity, duration):
+        self.screen_shake_intensity = intensity
+        self.screen_shake_duration = duration
             
     def update(self, dt):
         # Обновляем все взрывы
@@ -284,8 +514,27 @@ class ExplosionSystem:
             if not explosion.update(dt):
                 self.explosions.remove(explosion)
                 
+        # Обновляем тряску экрана
+        if self.screen_shake_duration > 0:
+            self.screen_shake_duration -= dt
+            if self.screen_shake_duration <= 0:
+                self.screen_shake_intensity = 0
+                self.shake_offset_x = 0
+                self.shake_offset_y = 0
+            else:
+                # Генерируем смещение для тряски
+                self.shake_offset_x = uniform(-self.screen_shake_intensity, self.screen_shake_intensity)
+                self.shake_offset_y = uniform(-self.screen_shake_intensity, self.screen_shake_intensity)
+                
+    def get_shake_offset(self):
+        return self.shake_offset_x, self.shake_offset_y
+                
     def clear(self):
         self.explosions.clear()
+        self.screen_shake_intensity = 0
+        self.screen_shake_duration = 0
+        self.shake_offset_x = 0
+        self.shake_offset_y = 0
 
 class PowerUp(MDWidget):
     def __init__(self, power_type, pos, **kwargs):
@@ -340,6 +589,11 @@ class GameScreen(MDScreen):
         self.asteroids = []
         self.explosion_system = ExplosionSystem()
 
+        self._hp_heart_mode = None
+
+        self._death_update_event = None
+        self._pending_game_over = False
+
         self.pauseMenu = None
 
         # Для спавну ворожих кораблів
@@ -373,10 +627,25 @@ class GameScreen(MDScreen):
         self.enemies_spawned = 0
         self.boss_spawned = False
         
+        # Очищаем все предыдущие остатки
+        self.enemyShips.clear()
+        self.bullets.clear()
+        self.powerups.clear()
+        self.asteroids.clear()
+        self.explosion_system.clear()
+        
+        # Сбрасываем позиции интерфейса
+        self.ids.front.pos = (0, 0)
+        self.ids.interface.pos = (0, 0)
+        
         self.updateEvent = Clock.schedule_interval(self.update, 1 / FPS)
         # головний корабель
         self.ship = self.ids.ship
-        self.ship.hp = self.ship.max_hp
+        
+        # ВАЖНО: Устанавливаем HP корабля из глобальных настроек
+        global HP_DEF
+        self.ship.hp = HP_DEF
+        self.ship.max_hp = HP_DEF
         
         # Обновляем имя игрока в интерфейсе
         global PLAYER_NAME
@@ -446,11 +715,29 @@ class GameScreen(MDScreen):
         # Обновляем интерфейс
         self.update_ui()
         
-        # Обновляем систему взрывов и удаляем завершенные
-        for explosion in self.explosion_system.explosions[:]:
+        # Обновляем систему взрывов и удаляем завершенные (оптимизировано)
+        explosions_to_remove = []
+        for explosion in self.explosion_system.explosions:
             if not explosion.update(dt):
-                self.explosion_system.explosions.remove(explosion)
+                explosions_to_remove.append(explosion)
+            else:
+                # Отрисовываем частицы для активных взрывов
+                explosion.draw_particles()
+                
+        # Удаляем завершенные взрывы
+        for explosion in explosions_to_remove:
+            self.explosion_system.explosions.remove(explosion)
+            # Удаляем взрыв с экрана
+            if explosion in self.ids.front.children:
                 self.ids.front.remove_widget(explosion)
+                
+        # Обновляем систему взрывов (тряска экрана)
+        self.explosion_system.update(dt)
+        
+        # Применяем тряску экрана к игровым элементам
+        shake_x, shake_y = self.explosion_system.get_shake_offset()
+        self.ids.front.pos = (shake_x, shake_y)
+        self.ids.interface.pos = (shake_x, shake_y)
             
         # вороги - спавн кожні [self.spawn_delay] секунд
         self.time_last_spawn += dt
@@ -496,8 +783,49 @@ class GameScreen(MDScreen):
                 elif child.id == 'wave_label':
                     child.text = f"WAVE: {WAVE_NUMBER}"
 
+        self.update_hp_heart()
+
+    def update_hp_heart(self):
+        heart = self.ids.get('hp_heart_icon') if hasattr(self, 'ids') else None
+        if not heart or not self.ship or not getattr(self.ship, 'max_hp', 0):
+            return
+
+        hp_percent = (self.ship.hp / self.ship.max_hp) * 100
+        if hp_percent <= 40:
+            mode = 'fast'
+        elif hp_percent <= 70:
+            mode = 'medium'
+        else:
+            mode = 'none'
+
+        if mode == self._hp_heart_mode:
+            return
+
+        self._hp_heart_mode = mode
+        Animation.cancel_all(heart)
+
+        if mode == 'none':
+            heart.font_size = '60sp'
+            heart.color = (1, 0, 0, 1)
+            return
+
+        if mode == 'fast':
+            up, down, cdur = 70, 60, 0.12
+        else:
+            up, down, cdur = 66, 60, 0.22
+
+        beat = Animation(font_size=up, duration=cdur) + Animation(font_size=down, duration=cdur)
+        beat.repeat = True
+        beat.start(heart)
+
+        color_beat = Animation(color=(1, 0.35, 0.35, 1), duration=cdur) + Animation(color=(1, 0, 0, 1), duration=cdur)
+        color_beat.repeat = True
+        color_beat.start(heart)
+
     def manage_bullets(self):
-        for bullet in self.bullets[:]:
+        bullets_to_remove = []
+        
+        for bullet in self.bullets:
             bullet.y += BULLET_SPEED * bullet.direction
 
             # Перевірка колізії
@@ -505,7 +833,11 @@ class GameScreen(MDScreen):
             
             # Перевірка виходу за рамки вікна
             if bullet.top < 0 or bullet.y > Window.height:
-                self.remove_bullet(bullet)
+                bullets_to_remove.append(bullet)
+                
+        # Удаляем пули одной операцией
+        for bullet in bullets_to_remove:
+            self.remove_bullet(bullet)
 
     def check_collisions(self, bullet):
         global ENEMIES_KILLED, WAVE_NUMBER
@@ -528,7 +860,7 @@ class GameScreen(MDScreen):
                         
                         # Добавляем взрыв в интерфейс
                         self.ids.front.add_widget(explosion)
-                        
+
                         self.add_score(enemy.points)
                         ENEMIES_KILLED += 1
                         
@@ -559,8 +891,6 @@ class GameScreen(MDScreen):
                         size='small'
                     )
                     self.ids.front.add_widget(explosion)
-                    
-                    print(self.ship.hp)
 
                     if self.ship.hp <= 0:
                         play_sound('explosion')
@@ -589,16 +919,73 @@ class GameScreen(MDScreen):
             self.ids.front.remove_widget(bullet)
 
     def game_over(self):
-        self.updateEvent.cancel()
-        # Видалення ворогів
-        for enemy in self.enemyShips[:]:
-            self.enemyShips.remove(enemy)
-            self.ids.front.remove_widget(enemy)
-        # Видалення куль
-        for bullet in self.bullets[:]:
-            self.ids.front.remove_widget(bullet)
-            self.bullets.remove(bullet)
+        if getattr(self, '_pending_game_over', False):
+            return
+        self._pending_game_over = True
 
+        # Останавливаем основной апдейт геймплея, но оставим отдельный апдейт эффектов смерти
+        self.updateEvent.cancel()
+        
+        # Создаем большой взрыв при уничтожении игрока
+        play_sound('explosion')
+        explosion = self.explosion_system.create_explosion(
+            pos=[self.ship.center_x, self.ship.center_y],
+            size='large'
+        )
+        self.ids.front.add_widget(explosion)
+
+        # Запускаем легкий апдейт взрывов/тряски, чтобы не выглядело как зависание
+        if self._death_update_event is not None:
+            self._death_update_event.cancel()
+        self._death_update_event = Clock.schedule_interval(self._death_update, 1 / FPS)
+        
+        # Ждем окончания анимации взрыва, затем очищаем всё
+        Clock.schedule_once(self._cleanup_and_show_game_over, 1.5)  # 1.5 сек для большого взрыва
+
+    def _death_update(self, dt):
+        # Обновляем взрывы и тряску экрана, без логики врагов/пуль/спавна
+        explosions_to_remove = []
+        for explosion in self.explosion_system.explosions:
+            if not explosion.update(dt):
+                explosions_to_remove.append(explosion)
+            else:
+                explosion.draw_particles()
+
+        for explosion in explosions_to_remove:
+            self.explosion_system.explosions.remove(explosion)
+            if explosion in self.ids.front.children:
+                self.ids.front.remove_widget(explosion)
+
+        self.explosion_system.update(dt)
+        shake_x, shake_y = self.explosion_system.get_shake_offset()
+        self.ids.front.pos = (shake_x, shake_y)
+        self.ids.interface.pos = (shake_x, shake_y)
+        
+    def _cleanup_and_show_game_over(self, dt):
+        # Останавливаем death-update loop
+        if self._death_update_event is not None:
+            self._death_update_event.cancel()
+            self._death_update_event = None
+        self._pending_game_over = False
+
+        # Полная очистка игровых объектов
+        self.enemyShips.clear()
+        self.bullets.clear()
+        self.powerups.clear()
+        self.asteroids.clear()
+        
+        # Сначала очищаем систему взрывов
+        self.explosion_system.clear()
+        
+        # Затем очищаем все виджеты с игрового поля
+        self.ids.front.clear_widgets()
+        self.ids.front.add_widget(self.ship)  # Возвращаем корабль для следующей игры
+        
+        # Сбрасываем позицию интерфейса
+        self.ids.front.pos = (0, 0)
+        self.ids.interface.pos = (0, 0)
+        
+        # Переходим на экран game over
         self.manager.current = 'game_over'
 
     def pressKey(self, key):
@@ -643,26 +1030,184 @@ class GameScreen(MDScreen):
 
 
 class GameOverScreen(MDScreen):
-    pass
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.particles = []
+        self.game_over_animation = None
+        self.final_score = 0
+        self.enemies_killed = 0
+        self.wave_reached = 1
+        self.countdown = 0
+        self.countdown_event = None
+        self.auto_transition_event = None
+        
+    def on_enter(self, *args):
+        global SCORE, ENEMIES_KILLED, WAVE_NUMBER, HIGH_SCORE
+        
+        # Сохраняем статистику игры
+        self.final_score = SCORE
+        self.enemies_killed = ENEMIES_KILLED
+        self.wave_reached = WAVE_NUMBER
+        
+        # Проверяем и обновляем high score
+        if SCORE > HIGH_SCORE:
+            HIGH_SCORE = SCORE
+        
+        # Обновляем интерфейс с результатами
+        self.update_game_over_stats()
+        
+        # Запускаем анимации
+        self.start_game_over_animations()
+        
+        # Запускаем частицы фона (оптимизировано)
+        Clock.schedule_interval(self.animate_background_particles, 0.2)
+        
+        self.start_countdown()
+        
+        return super().on_enter(*args)
+        
+    def start_countdown(self):
+        # Сбрасываем старые события, если они остались
+        if self.countdown_event is not None:
+            self.countdown_event.cancel()
+            self.countdown_event = None
+        if self.auto_transition_event is not None:
+            self.auto_transition_event.cancel()
+            self.auto_transition_event = None
+
+        self.countdown = 10
+        self._render_countdown()
+        self.countdown_event = Clock.schedule_interval(self.update_countdown, 1.0)
+        self.auto_transition_event = Clock.schedule_once(self._auto_go_to_menu, 10.0)
+
+    def _render_countdown(self):
+        self.ids['countdown_label'].text = str(self.countdown)
+        if self.countdown <= 3:
+            self.ids['countdown_label'].color = (1, 0.2, 0.2, 1)
+        else:
+            self.ids['countdown_label'].color = (0.7, 0.7, 0.7, 1)
+
+    def update_countdown(self, dt):
+        self.countdown -= 1
+        self._render_countdown()
+        if self.countdown <= 0 and self.countdown_event is not None:
+            self.countdown_event.cancel()
+            self.countdown_event = None
+
+    def _auto_go_to_menu(self, dt):
+        self.manager.current = 'main'
+        
+    def on_leave(self, *args):
+        # Полностью очищаем все при выходе с экрана
+        Clock.unschedule(self.animate_background_particles)
+        if self.auto_transition_event is not None:
+            self.auto_transition_event.cancel()
+            self.auto_transition_event = None
+        if self.countdown_event is not None:
+            self.countdown_event.cancel()
+            self.countdown_event = None
+        if self.game_over_animation:
+            self.game_over_animation.cancel_all(self)
+        
+        # Очищаем только частицы game over, но не трогаем другие элементы
+        self.particles.clear()
+        self.canvas.after.clear()
+        
+        # Сбрасываем только анимации этого экрана
+        Animation.cancel_all(self)
+        
+        return super().on_leave(*args)
+        
+    def update_game_over_stats(self):
+        """Обновляет статистику на экране game over"""
+        global HIGH_SCORE
+        
+        # Находим и обновляем метки статистики
+        self.ids['final_score_label'].text = f"FINAL SCORE: {self.final_score}"
+        self.ids['enemies_killed_label'].text = f"ENEMIES DESTROYED: {self.enemies_killed}"
+        self.ids['wave_reached_label'].text = f"WAVE REACHED: {self.wave_reached}"
+        if self.final_score >= HIGH_SCORE and self.final_score > 0:
+            self.ids['high_score_label'].text = f" NEW HIGH SCORE: {HIGH_SCORE} "
+            self.ids['high_score_label'].color = (1, 0.8, 0, 1)  # Золотой цвет
+        else:
+            self.ids['high_score_label'].text = f"HIGH SCORE: {HIGH_SCORE}"
+            self.ids['high_score_label'].color = (1, 0.8, 0, 1)  # Золотой цвет
+
+    def start_game_over_animations(self):
+        """Запускает анимации game over"""
+        # В Game Over должна анимироваться только иконка сердца
+        heart = self.ids.get('heart_icon') if hasattr(self, 'ids') else None
+        if heart is None:
+            return
+
+        Animation.cancel_all(heart)
+        beat = Animation(font_size=66, duration=0.12) + Animation(font_size=56, duration=0.18)
+        beat.repeat = True
+        beat.start(heart)
+
+        color_beat = Animation(color=(1, 0.35, 0.35, 1), duration=0.18) + Animation(color=(1, 0.15, 0.15, 1), duration=0.18)
+        color_beat.repeat = True
+        color_beat.start(heart)
+
+    def animate_background_particles(self, dt):
+        """Анимация частиц на фоне (оптимизировано)"""
+        if len(self.particles) < 10 and randint(0, 20) == 0:
+            self.add_background_particle()
+
+        for particle in self.particles[:]:
+            particle['y'] -= dp(2)
+            particle['opacity'] -= 0.01
+            particle['rotation'] += particle['rotation_speed']
+
+            if particle['opacity'] <= 0 or particle['y'] < -dp(50):
+                self.particles.remove(particle)
+
+        if self.particles:
+            self.canvas.after.clear()
+            with self.canvas.after:
+                for particle in self.particles:
+                    Color(*particle['color'][:3], particle['opacity'])
+                    PushMatrix()
+                    Translate(particle['x'], particle['y'])
+                    Rotate(angle=particle['rotation'])
+                    Ellipse(
+                        pos=[-particle['size'] / 2, -particle['size'] / 2],
+                        size=[particle['size'], particle['size']],
+                    )
+                    PopMatrix()
+
+    def add_background_particle(self):
+        """Добавляет частицу на фон"""
+        particle = {
+            'x': randint(0, int(Window.width)),
+            'y': Window.height + dp(50),
+            'size': randint(int(dp(3)), int(dp(8))),
+            'opacity': uniform(0.3, 0.7),
+            'rotation': 0,
+            'rotation_speed': uniform(-5, 5),
+            'color': choice([
+                (1, 0.2, 0.2, 1),
+                (0.8, 0.2, 0.2, 1),
+                (0.5, 0.1, 0.1, 1),
+            ]),
+        }
+        self.particles.append(particle)
 
 
 class MainScreen(MDScreen):
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.particles = []
-        
+
     def on_enter(self, *args):
-        # Запускаем анимации при входе в главное меню
         self.start_animations()
-        # Включаем музыку главного меню
         self.play_menu_music()
         return super().on_enter(*args)
-        
+
     def on_leave(self, *args):
-        # Останавливаем музыку при выходе из меню
         self.stop_menu_music()
         return super().on_leave(*args)
-        
+
     def play_menu_music(self):
         global BACKGROUND_MUSIC, SOUND_ENABLED, VOLUME
         if SOUND_ENABLED and BACKGROUND_MUSIC is None:
@@ -674,54 +1219,47 @@ class MainScreen(MDScreen):
                     BACKGROUND_MUSIC.play()
             except Exception as e:
                 print(f"Ошибка загрузки музыки: {e}")
-                
+
     def stop_menu_music(self):
         global BACKGROUND_MUSIC
         if BACKGROUND_MUSIC:
             BACKGROUND_MUSIC.stop()
             BACKGROUND_MUSIC = None
-        
+
     def start_animations(self):
-        # Анимация пульсации для кнопки PLAY
         Clock.schedule_once(self.pulse_play_button, 0.5)
-        # Анимация частиц фона
         Clock.schedule_interval(self.animate_particles, 0.1)
-        
+
     def pulse_play_button(self, dt):
-        # Находим кнопку PLAY и добавляем пульсацию
-        for child in self.children:
-            if hasattr(child, 'children'):
-                for widget in child.children:
-                    if hasattr(widget, 'text') and widget.text == "PLAY":
-                        # Создаем пульсирующую анимацию
-                        pulse = Animation(scale=1.05, duration=0.8) + Animation(scale=1.0, duration=0.8)
-                        pulse.repeat = True
-                        widget.bind(on_press=self.stop_pulse)
-                        pulse.start(widget)
-                        break
-                        
+        for widget in self.walk():
+            if hasattr(widget, 'text') and widget.text == "PLAY":
+                Animation.cancel_all(widget)
+                # У MDRaisedButton нет scale, используем opacity
+                pulse = Animation(opacity=0.75, duration=0.6) + Animation(opacity=1.0, duration=0.6)
+                pulse.repeat = True
+                widget.bind(on_press=self.stop_pulse)
+                pulse.start(widget)
+                break
+
     def stop_pulse(self, instance):
-        # Останавливаем пульсацию при нажатии
         Animation.cancel_all(instance)
-        
+
     def animate_particles(self, dt):
-        # Добавляем случайные частицы на фон
         if len(self.particles) < 5 and randint(0, 20) == 0:
             self.add_particle()
-            
-        # Обновляем позиции частиц
+
         for particle in self.particles[:]:
             particle['y'] -= dp(2)
             particle['opacity'] -= 0.01
             if particle['opacity'] <= 0:
                 self.particles.remove(particle)
-                
+
     def add_particle(self):
         particle = {
             'x': randint(0, int(Window.width)),
             'y': Window.height,
             'size': randint(5, 15),
-            'opacity': 0.3
+            'opacity': 0.3,
         }
         self.particles.append(particle)
 
