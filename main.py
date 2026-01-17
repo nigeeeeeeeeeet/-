@@ -20,191 +20,32 @@ from kivy.graphics import Color, Ellipse, Rectangle, PushMatrix, PopMatrix, Rota
 from kivy.core.audio import SoundLoader
 from math import cos, sin, radians, sqrt
 from kivy.vector import Vector
+from typing import List, Dict, Optional, Tuple, Any
+
+# Импорты наших модулей
+from config import *
+from texture_manager import texture_manager
+from collision_system import CollisionDetector
+from enemy_system import EnemyManager
+from entities import Shot, Ship, PlayerShip, EnemyShip, BossShip, PowerUp
+from sound_manager import play_sound
+from upgrade_system import upgrade_system
+from powerup_effects import powerup_effect_manager
+from upgrade_screen import UpgradeScreen
+from asteroid_system import asteroid_field
 
 
-FPS = 60
-BULLET_SPEED = dp(10)
-SHIP_SPEED = dp(5)
-DIR_UP = 1
-DIR_DOWN = -1
-
-SPAWN_ENEMY_TIME = 2
-
-HP_DEF = 3
-
-FIRE_RATE_MIN = 0.5
-FIRE_RATE_MEDIUM = 2
-FIRE_RATE_DEF = FIRE_RATE_MIN
-
-PLAYER_NAME = "Игрок"
-
-# Музыка и звук
-BACKGROUND_MUSIC = None
-SOUND_ENABLED = True
-VOLUME = 0.5
-
-# Звуковые эффекты
-SHOT_SOUND = None
-EXPLOSION_SOUND = None
-HIT_SOUND = None
-
-# Геймплей
+# Глобальные переменные для геймплея
 SCORE = 0
 HIGH_SCORE = 0
 ENEMIES_KILLED = 0
 WAVE_NUMBER = 1
-POWERUPS = []
+POWERUPS: List[Any] = []
 SHIELD_ACTIVE = False
 RAPID_FIRE_ACTIVE = False
 MULTI_SHOT_ACTIVE = False
 
-def play_sound(sound_name):
-    """Воспроизвести звуковой эффект"""
-    global SOUND_ENABLED, VOLUME, SHOT_SOUND, EXPLOSION_SOUND, HIT_SOUND
-    
-    if not SOUND_ENABLED:
-        return
-        
-    try:
-        if sound_name == 'shot' and SHOT_SOUND:
-            SHOT_SOUND.volume = VOLUME * 0.7
-            SHOT_SOUND.play()
-        elif sound_name == 'explosion' and EXPLOSION_SOUND:
-            EXPLOSION_SOUND.volume = VOLUME * 0.8
-            EXPLOSION_SOUND.play()
-        elif sound_name == 'hit' and HIT_SOUND:
-            HIT_SOUND.volume = VOLUME * 0.6
-            HIT_SOUND.play()
-    except Exception as e:
-        print(f"Ошибка воспроизведения звука: {e}")
 
-class Shot(MDWidget):
-    def __init__(self, direction, owner, **kwargs):
-        super().__init__(**kwargs)
-        self.direction = direction
-        self.owner = owner  # хто стріляв (гравець або ворог)
-
-
-class Ship(Image):
-    hp = NumericProperty()
-    max_hp = NumericProperty()
-
-    def __init__(self, direction=DIR_UP, hp=HP_DEF, fire_rate = FIRE_RATE_MEDIUM,**kwargs):
-        super().__init__(**kwargs)
-        self.direction = direction
-        self.hp = self.max_hp = hp
-        # Швидкострільність
-        self.fire_rate = fire_rate
-        self._last_shot = self.fire_rate
-
-    def moveLeft(self):
-        self.pos[0] -= SHIP_SPEED
-
-    def moveRight(self):
-        self.pos[0] += SHIP_SPEED
-
-    def shot(self):
-        play_sound('shot')
-        shot = Shot(self.direction, owner=self)
-        shot.center_x = self.center_x
-        shot.y = self.top if self.direction == DIR_UP else self.y - shot.height
-        self.parent.parent.parent.parent.bullets.append(shot)
-        self.parent.add_widget(shot)
-
-        self._last_shot = 0
-
-    def update(self, dt):
-        self._last_shot += dt
-
-
-class PlayerShip(Ship):
-    def __init__(self, **kwargs):
-        super().__init__(direction=DIR_UP, fire_rate=FIRE_RATE_MIN, **kwargs)
-
-    def update(self, dt, keys):
-        super().update(dt)
-
-        for key in keys:
-            if keys[key]:
-                if key == 'left' and self.center_x > 0:
-                    self.moveLeft()
-                if key == 'right' and self.center_x < Window.width:
-                    self.moveRight()
-                if key == 'shot':
-                    if self._last_shot >= self.fire_rate:
-                        self.shot()
-                    keys[key] = False
-
-
-class EnemyShip(Ship):
-    def __init__(self, enemy_type='normal', **kwargs):
-        super().__init__(direction=DIR_DOWN, **kwargs)
-        self.enemy_type = enemy_type
-        self.setup_enemy_type()
-        
-    def setup_enemy_type(self):
-        if self.enemy_type == 'fast':
-            self.speed = dp(5)
-            self.hp = 1
-            self.max_hp = 1
-            self.fire_rate = 3.0
-            self.points = 150
-        elif self.enemy_type == 'armored':
-            self.speed = dp(1)
-            self.hp = 3
-            self.max_hp = 3
-            self.fire_rate = 1.5
-            self.points = 300
-        elif self.enemy_type == 'shooting':
-            self.speed = dp(2)
-            self.hp = 2
-            self.max_hp = 2
-            self.fire_rate = 1.0
-            self.points = 250
-        else:  # normal
-            self.speed = dp(3)
-            self.hp = 2
-            self.max_hp = 2
-            self.fire_rate = 2.0
-            self.points = 100
-
-    def update(self, dt):
-        super().update(dt)
-        self.y -= self.speed
-        
-        if self._last_shot >= self.fire_rate:
-            # Все враги стреляют с разной вероятностью
-            shoot_chance = 0.02  # 2% шанс каждый кадр для обычных врагов
-            
-            if self.enemy_type == 'shooting':
-                shoot_chance = 0.05  # 5% для стреляющих врагов
-            elif self.enemy_type == 'fast':
-                shoot_chance = 0.01  # 1% для быстрых врагов
-            elif self.enemy_type == 'armored':
-                shoot_chance = 0.03  # 3% для бронированных врагов
-                
-            if uniform(0, 1) < shoot_chance:
-                self.shot()
-
-class BossShip(EnemyShip):
-    def __init__(self, **kwargs):
-        super().__init__(enemy_type='boss', **kwargs)
-        self.hp = 10
-        self.max_hp = 10
-        self.speed = dp(1)
-        self.fire_rate = 0.8
-        self.points = 1000
-        self.size = dp(150), dp(150)
-        
-    def shot(self):
-        # Boss стреляет тремя пулями
-        for angle in [-15, 0, 15]:
-            shot = Shot(self.direction, owner=self)
-            shot.center_x = self.center_x
-            shot.y = self.y - shot.height
-            self.parent.parent.parent.parent.bullets.append(shot)
-            self.parent.add_widget(shot)
-        self._last_shot = 0
 
 class DebrisParticle:
     def __init__(self, pos, velocity, rotation_speed, color, size, lifetime):
@@ -536,32 +377,6 @@ class ExplosionSystem:
         self.shake_offset_x = 0
         self.shake_offset_y = 0
 
-class PowerUp(MDWidget):
-    def __init__(self, power_type, pos, **kwargs):
-        super().__init__(**kwargs)
-        self.power_type = power_type
-        self.pos = pos
-        self.size = dp(40), dp(40)
-        self.speed = dp(2)
-        self.collected = False
-        
-    def update(self, dt):
-        self.y -= self.speed
-        
-    def apply_effect(self, player):
-        global SHIELD_ACTIVE, RAPID_FIRE_ACTIVE, MULTI_SHOT_ACTIVE
-        
-        if self.power_type == 'shield':
-            SHIELD_ACTIVE = True
-            player.hp = min(player.hp + 2, player.max_hp + 2)
-        elif self.power_type == 'rapid_fire':
-            RAPID_FIRE_ACTIVE = True
-        elif self.power_type == 'multi_shot':
-            MULTI_SHOT_ACTIVE = True
-        elif self.power_type == 'health':
-            player.hp = min(player.hp + 1, player.max_hp)
-            
-        self.collected = True
 
 # Фон з прокруткою для створення паралакс-ефекту
 class MoveBackground(MDFloatLayout):
@@ -581,31 +396,40 @@ class MoveBackground(MDFloatLayout):
 class GameScreen(MDScreen):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.eventkeys = {}
-        self.ship = None
-        self.enemyShips = []
-        self.bullets = []
-        self.powerups = []
-        self.asteroids = []
+        self.eventkeys: Dict[str, bool] = {}
+        self.ship: Optional[PlayerShip] = None
+        self.enemyShips: List[EnemyShip] = []
+        self.bullets: List[Shot] = []
+        self.powerups: List[Any] = []
+        self.asteroids: List[Any] = []
         self.explosion_system = ExplosionSystem()
+        
+        # Новые системы
+        self.collision_detector = CollisionDetector(Window.width, Window.height)
+        self.enemy_manager = EnemyManager(self.collision_detector)
+        
+        # Инициализация поля астероидов (размер будет обновлен позже)
+        asteroid_field.clear_all()
+        asteroid_field.update_difficulty(WAVE_NUMBER)
+        asteroid_field.update_size(Window.width, Window.height)
 
-        self._hp_heart_mode = None
+        self._hp_heart_mode: Optional[str] = None
 
         self._death_update_event = None
         self._pending_game_over = False
 
-        self.pauseMenu = None
+        self.pauseMenu: Optional[MDDialog] = None
 
-        # Для спавну ворожих кораблів
+        # Для спавна вражеских кораблей
         self.spawn_delay = SPAWN_ENEMY_TIME
         self.time_last_spawn = 0
-        self.enemies_in_wave = 5
+        self.enemies_in_wave = ENEMIES_PER_WAVE
         self.enemies_spawned = 0
         self.boss_spawned = False
 
         # Додавання на задній план картинок з прокруткою
-        self.backBack = MoveBackground(source='assets/images/cosmos.jpg', speed=0.2)
-        self.backFront = MoveBackground(source='assets/images/planets.png', speed=1, scale=3)
+        self.backBack = MoveBackground(source=ASSET_PATHS['cosmos_bg'], speed=0.2)
+        self.backFront = MoveBackground(source=ASSET_PATHS['planets_bg'], speed=1, scale=3)
 
         self.ids.back.add_widget(self.backBack)
         self.ids.back.add_widget(self.backFront)
@@ -614,7 +438,7 @@ class GameScreen(MDScreen):
         Window.bind(on_key_down=self._on_key_down)
         Window.bind(on_key_up=self._on_key_up)
 
-    def on_enter(self, *args):
+    def on_enter(self, *args) -> None:
         global SCORE, ENEMIES_KILLED, WAVE_NUMBER, SHIELD_ACTIVE, RAPID_FIRE_ACTIVE, MULTI_SHOT_ACTIVE
         
         # Сброс геймплея
@@ -627,12 +451,21 @@ class GameScreen(MDScreen):
         self.enemies_spawned = 0
         self.boss_spawned = False
         
+        # Инициализация новых систем
+        self.enemy_manager.reset_wave()
+        self.enemy_manager.update_difficulty(WAVE_NUMBER)
+        
         # Очищаем все предыдущие остатки
         self.enemyShips.clear()
         self.bullets.clear()
         self.powerups.clear()
         self.asteroids.clear()
         self.explosion_system.clear()
+        
+        # Инициализация поля астероидов
+        asteroid_field.clear_all()
+        asteroid_field.update_difficulty(WAVE_NUMBER)
+        asteroid_field.update_size(Window.width, Window.height)
         
         # Сбрасываем позиции интерфейса
         self.ids.front.pos = (0, 0)
@@ -656,36 +489,31 @@ class GameScreen(MDScreen):
 
         return super().on_enter(*args)
 
-    def spawn_enemy(self):
+    def spawn_enemy(self) -> Optional[EnemyShip]:
         global ENEMIES_KILLED, WAVE_NUMBER
         
         # Проверяем, нужно спавнить босса
-        if ENEMIES_KILLED > 0 and ENEMIES_KILLED % 5 == 0 and not self.boss_spawned:
-            self.spawn_boss()
-            return
+        if self.enemy_manager.should_spawn_boss():
+            return self.spawn_boss()
             
-        # Выбираем тип врага в зависимости от волны
-        enemy_types = ['normal']
-        if WAVE_NUMBER >= 2:
-            enemy_types.append('fast')
-        if WAVE_NUMBER >= 3:
-            enemy_types.append('armored')
-        if WAVE_NUMBER >= 4:
-            enemy_types.append('shooting')
+        # Используем новый менеджер врагов
+        enemy = self.enemy_manager.create_enemy()
+        if enemy:
+            self.enemyShips.append(enemy)
+            self.ids.front.add_widget(enemy)
             
-        enemy_type = choice(enemy_types)
-        enemy = EnemyShip(enemy_type=enemy_type)
-        enemy.pos = (randint(0, int(Window.width - enemy.width)), Window.height)
-        self.enemyShips.append(enemy)
-        self.ids.front.add_widget(enemy)
-        self.enemies_spawned += 1
+            # Добавляем индикатор здоровья
+            # health_bar_manager.add_health_bar(enemy)
+            
+        return enemy
         
-    def spawn_boss(self):
-        boss = BossShip()
-        boss.pos = (Window.width // 2 - boss.width // 2, Window.height)
-        self.enemyShips.append(boss)
-        self.ids.front.add_widget(boss)
-        self.boss_spawned = True
+    def spawn_boss(self) -> Optional[BossShip]:
+        boss = self.enemy_manager.spawn_boss()
+        if boss:
+            self.enemyShips.append(boss)
+            self.ids.front.add_widget(boss)
+            self.boss_spawned = True
+        return boss
         
     def spawn_powerup(self, pos):
         power_types = ['shield', 'rapid_fire', 'multi_shot', 'health']
@@ -694,17 +522,43 @@ class GameScreen(MDScreen):
         self.powerups.append(powerup)
         self.ids.front.add_widget(powerup)
         
+        # Добавляем эффект свечения
+        powerup_effect_manager.add_glow(powerup, power_type)
+        
     def add_score(self, points):
         global SCORE, HIGH_SCORE
         SCORE += points
         if SCORE > HIGH_SCORE:
             HIGH_SCORE = SCORE
 
-    def update(self, dt):
+    def update(self, dt: float) -> None:
         global RAPID_FIRE_ACTIVE, MULTI_SHOT_ACTIVE, SCORE, WAVE_NUMBER
         
         # головний корабель
         self.ship.update(dt, self.eventkeys)
+        
+        # Проверяем столкновения с астероидами
+        if not SHIELD_ACTIVE:
+            hit_asteroids = asteroid_field.check_ship_collision(self.ship)
+            for asteroid in hit_asteroids:
+                self.ship.hp -= 1
+                play_sound('hit')
+                
+                # Маленький взрыв при попадании
+                explosion = self.explosion_system.create_explosion(
+                    pos=[asteroid.center_x, asteroid.center_y],
+                    size='small'
+                )
+                self.ids.front.add_widget(explosion)
+                
+                # Уничтожаем астероид
+                if asteroid in self.asteroids:
+                    self.asteroids.remove(asteroid)
+                if asteroid in self.ids.front.children:
+                    self.ids.front.remove_widget(asteroid)
+                
+                if self.ship.hp <= 0:
+                    self.game_over()
         
         # Применяем эффекты power-ups к стрельбе
         if RAPID_FIRE_ACTIVE:
@@ -714,6 +568,9 @@ class GameScreen(MDScreen):
             
         # Обновляем интерфейс
         self.update_ui()
+        
+        # Обновляем системы эффектов
+        powerup_effect_manager.update(dt)
         
         # Обновляем систему взрывов и удаляем завершенные (оптимизировано)
         explosions_to_remove = []
@@ -739,18 +596,40 @@ class GameScreen(MDScreen):
         self.ids.front.pos = (shake_x, shake_y)
         self.ids.interface.pos = (shake_x, shake_y)
             
+        # Астероиды - обновление
+        destroyed_asteroids = asteroid_field.update(dt)
+        self._handle_asteroid_destruction(destroyed_asteroids)
+        
+        # Добавляем астероиды на экран
+        for asteroid in asteroid_field.asteroids:
+            if asteroid not in self.asteroids:
+                self.asteroids.append(asteroid)
+                self.ids.front.add_widget(asteroid)
+        
+        # Удаляем уничтоженные астероиды с экрана
+        for asteroid in destroyed_asteroids:
+            if asteroid in self.asteroids:
+                self.asteroids.remove(asteroid)
+            if asteroid in self.ids.front.children:
+                self.ids.front.remove_widget(asteroid)
+            
         # вороги - спавн кожні [self.spawn_delay] секунд
         self.time_last_spawn += dt
         if self.time_last_spawn >= self.spawn_delay:
             self.spawn_enemy()
             self.time_last_spawn = 0
 
+        # Используем новую систему врагов
+        self.enemy_manager.update_enemies(dt, self.bullets, Clock.get_time())
+        self.enemyShips = self.enemy_manager.enemies.copy()
+
         # вороги - рух
         for ship in self.enemyShips[:]:
-            ship.update(dt)
             if ship.top < 0:
                 self.enemyShips.remove(ship)
-                self.ids.front.remove_widget(ship)
+                self.enemy_manager.remove_enemy(ship)
+                if ship in self.ids.front.children:
+                    self.ids.front.remove_widget(ship)
 
             # колізія з гравцем 
             if ship.collide_widget(self.ship):
@@ -831,6 +710,20 @@ class GameScreen(MDScreen):
             # Перевірка колізії
             self.check_collisions(bullet)
             
+            # Перевірка столкновения з астероїдами
+            hit_asteroids = asteroid_field.check_bullet_collision(bullet)
+            for asteroid in hit_asteroids:
+                if asteroid.take_damage():
+                    # Знищуємо астероїд
+                    if asteroid in self.asteroids:
+                        self.asteroids.remove(asteroid)
+                    if asteroid in self.ids.front.children:
+                        self.ids.front.remove_widget(asteroid)
+                    
+                    # Видаляємо кулю
+                    bullets_to_remove.append(bullet)
+                    break
+            
             # Перевірка виходу за рамки вікна
             if bullet.top < 0 or bullet.y > Window.height:
                 bullets_to_remove.append(bullet)
@@ -839,44 +732,21 @@ class GameScreen(MDScreen):
         for bullet in bullets_to_remove:
             self.remove_bullet(bullet)
 
-    def check_collisions(self, bullet):
+    def check_collisions(self, bullet: Shot) -> None:
         global ENEMIES_KILLED, WAVE_NUMBER
         
         if bullet.owner == self.ship:
-            # проверіяем потрапляння у врага
-            for enemy in self.enemyShips[:]:
-                if bullet.collide_widget(enemy):
-                    enemy.hp -= 1
-                    play_sound('hit')
-                    if enemy.hp <= 0:
-                        play_sound('explosion')
-                        
-                        # Создаем GIF взрыв
-                        explosion_size = 'large' if enemy.enemy_type == 'boss' else 'normal'
-                        explosion = self.explosion_system.create_explosion(
-                            pos=[enemy.center_x, enemy.center_y],
-                            size=explosion_size
-                        )
-                        
-                        # Добавляем взрыв в интерфейс
-                        self.ids.front.add_widget(explosion)
-
-                        self.add_score(enemy.points)
-                        ENEMIES_KILLED += 1
-                        
-                        # Шанс спавна power-up
-                        if randint(1, 10) <= 3:  # 30% шанс
-                            self.spawn_powerup(enemy.pos)
-                        
-                        self.enemyShips.remove(enemy)
-                        self.ids.front.remove_widget(enemy)
-                        
-                        # Проверяем переход на новую волну
-                        if ENEMIES_KILLED % 5 == 0:
-                            WAVE_NUMBER += 1
-                            self.boss_spawned = False
-
-                    self.remove_bullet(bullet)
+            # Проверяем попадание во врагов с использованием оптимизированных коллизий
+            collision_pairs = self.collision_detector.check_collisions([bullet] + self.enemyShips)
+            
+            for obj1, obj2 in collision_pairs:
+                if obj1 == bullet and obj2 in self.enemyShips:
+                    enemy = obj2
+                    self._handle_enemy_hit(enemy, bullet)
+                    break
+                elif obj2 == bullet and obj1 in self.enemyShips:
+                    enemy = obj1
+                    self._handle_enemy_hit(enemy, bullet)
                     break
         else:
             # проверіяем потрапляння у гравця
@@ -905,10 +775,104 @@ class GameScreen(MDScreen):
                         self.game_over()
 
                 self.remove_bullet(bullet)
+    
+    def _handle_enemy_hit(self, enemy: EnemyShip, bullet: Shot) -> None:
+        """Обработать попадание во врага"""
+        global ENEMIES_KILLED, WAVE_NUMBER
+        
+        enemy.hp -= 1
+        play_sound('hit')
+        
+        # Обновляем индикатор здоровья
+        # health_bar_manager.update_health_bar(enemy, enemy.hp)
+        
+        if enemy.hp <= 0:
+            play_sound('explosion')
+            
+            # Создаем GIF взрыв
+            explosion_size = 'large' if enemy.enemy_type == 'boss' else 'normal'
+            explosion = self.explosion_system.create_explosion(
+                pos=[enemy.center_x, enemy.center_y],
+                size=explosion_size
+            )
+            
+            # Добавляем взрыв в интерфейс
+            self.ids.front.add_widget(explosion)
+
+            self.add_score(enemy.points)
+            ENEMIES_KILLED += 1
+            
+            # Обновляем сложность
+            if ENEMIES_KILLED % 5 == 0:
+                WAVE_NUMBER += 1
+                self.enemy_manager.update_difficulty(WAVE_NUMBER)
+                self.boss_spawned = False
+            
+            # Шанс спавна power-up
+            if randint(1, 10) <= 3:  # 30% шанс
+                self.spawn_powerup(enemy.pos)
+            
+            # Удаляем врага
+            if enemy in self.enemyShips:
+                self.enemyShips.remove(enemy)
+            self.enemy_manager.remove_enemy(enemy)
+            if enemy in self.ids.front.children:
+                self.ids.front.remove_widget(enemy)
+            
+            # Удаляем индикатор здоровья
+            # health_bar_manager.remove_health_bar(enemy)
+
+        self.remove_bullet(bullet)
                 
+    def _handle_asteroid_destruction(self, destroyed_asteroids: List) -> None:
+        """Обработать уничтожение астероидов"""
+        global SCORE
+        
+        for asteroid in destroyed_asteroids:
+            # Получаем ресурсы при уничтожении
+            destruction_data = asteroid.destroy()
+            
+            # Добавляем очки
+            self.add_score(destruction_data['points'])
+            
+            # Создаем взрыв
+            explosion = self.explosion_system.create_explosion(
+                pos=[asteroid.center_x, asteroid.center_y],
+                size='small'
+            )
+            self.ids.front.add_widget(explosion)
+            
+            # Создаем ресурсы если есть
+            if destruction_data['resources']:
+                self._spawn_resource_from_asteroid(destruction_data['resources'])
+    
+    def _spawn_resource_from_asteroid(self, resource_data: Dict) -> None:
+        """Создать ресурс из уничтоженного астероида"""
+        from entities import PowerUp
+        
+        # Создаем power-up как ресурс
+        powerup = PowerUp(
+            power_type=resource_data['type'],
+            pos=resource_data['pos']
+        )
+        
+        self.powerups.append(powerup)
+        self.ids.front.add_widget(powerup)
+        
+        # Добавляем эффект свечения
+        powerup_effect_manager.add_glow(powerup, resource_data['type'])
+        
     def check_powerup_collisions(self):
         for powerup in self.powerups[:]:
             if powerup.collide_widget(self.ship):
+                # Создаем эффект сбора
+                powerup_effect_manager.create_collection_effect(
+                    powerup.center_x, powerup.center_y, powerup.power_type
+                )
+                
+                # Удаляем эффект свечения
+                powerup_effect_manager.remove_glow(powerup)
+                
                 powerup.apply_effect(self.ship)
                 self.powerups.remove(powerup)
                 self.ids.front.remove_widget(powerup)
@@ -968,28 +932,8 @@ class GameScreen(MDScreen):
             self._death_update_event = None
         self._pending_game_over = False
 
-        # Полная очистка игровых объектов
-        self.enemyShips.clear()
-        self.bullets.clear()
-        self.powerups.clear()
-        self.asteroids.clear()
-        
-        # Сначала очищаем систему взрывов
-        self.explosion_system.clear()
-        
-        # Затем очищаем все виджеты с игрового поля
-        self.ids.front.clear_widgets()
-        self.ids.front.add_widget(self.ship)  # Возвращаем корабль для следующей игры
-        
-        # Сбрасываем позицию интерфейса
-        self.ids.front.pos = (0, 0)
-        self.ids.interface.pos = (0, 0)
-        
         # Переходим на экран game over
         self.manager.current = 'game_over'
-
-    def pressKey(self, key):
-        self.eventkeys[key] = True
 
     def releaseKey(self, key):
         self.eventkeys[key] = False
@@ -1108,6 +1052,13 @@ class GameOverScreen(MDScreen):
             self.countdown_event = None
         if self.game_over_animation:
             self.game_over_animation.cancel_all(self)
+        
+        # Очищаем игровые ресурсы
+        # self.enemyShips.clear()  # У GameOverScreen нет этого атрибута
+        # self.bullets.clear()  # У GameOverScreen нет этого атрибута
+        # self.powerups.clear()  # У GameOverScreen нет этого атрибута
+        # self.asteroids.clear()  # У GameOverScreen нет этого атрибута
+        # self.explosion_system.clear()  # У GameOverScreen нет этого атрибута
         
         # Очищаем только частицы game over, но не трогаем другие элементы
         self.particles.clear()
@@ -1374,9 +1325,12 @@ class SettingsScreen(MDScreen):
 
 
 class ShooterApp(MDApp):
-    def build(self):
+    def build(self) -> MDScreenManager:
         self.theme_cls.theme_style = "Dark"
         self.theme_cls.primary_palette = "Purple"
+
+        # Предзагрузка текстур
+        texture_manager.preload_textures(ASSET_PATHS)
 
         self.sm = MDScreenManager()
 
@@ -1384,6 +1338,7 @@ class ShooterApp(MDApp):
         self.sm.add_widget(SettingsScreen(name='settings'))
         self.sm.add_widget(GameScreen(name='game'))
         self.sm.add_widget(GameOverScreen(name='game_over'))
+        self.sm.add_widget(UpgradeScreen(name='upgrades'))
 
         return self.sm
 
