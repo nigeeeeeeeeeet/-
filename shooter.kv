@@ -3,114 +3,199 @@
 
 <MainScreen>:
     MDFloatLayout:
-        # Анимированный фон
+        # Современный градиентный фон
         canvas.before:
             Color:
-                rgba: 0.05, 0, 0.15, 1
+                rgba: 0.02, 0.02, 0.08, 1
             Rectangle:
                 size: self.size
                 pos: self.pos
             Color:
-                rgba: 0.1, 0.05, 0.2, 0.3
+                rgba: 0.1, 0.05, 0.2, 0.4
+            Ellipse:
+                size: dp(300), dp(300)
+                pos: dp(-50), dp(100)
+            Color:
+                rgba: 0.15, 0.08, 0.25, 0.3
+            Ellipse:
+                size: dp(250), dp(250)
+                pos: self.width - dp(200), self.height - dp(200)
+            Color:
+                rgba: 0.2, 0.1, 0.3, 0.25
             Ellipse:
                 size: dp(200), dp(200)
-                pos: dp(50), dp(100)
+                pos: dp(100), self.height - dp(250)
+            # Звезды
             Color:
-                rgba: 0.2, 0.1, 0.3, 0.2
+                rgba: 1, 1, 1, 0.8
             Ellipse:
-                size: dp(150), dp(150)
-                pos: self.width - dp(200), self.height - dp(250)
+                size: dp(3), dp(3)
+                pos: dp(100), dp(150)
             Color:
-                rgba: 0.15, 0.05, 0.25, 0.25
+                rgba: 1, 1, 1, 0.6
             Ellipse:
-                size: dp(180), dp(180)
-                pos: self.width - dp(300), dp(150)
+                size: dp(2), dp(2)
+                pos: dp(200), dp(80)
+            Color:
+                rgba: 1, 1, 1, 0.7
+            Ellipse:
+                size: dp(4), dp(4)
+                pos: self.width - dp(150), dp(200)
         
         # Кнопка настроек в правом верхнем углу
         MDIconButton:
             icon: "cog"
             pos_hint: {"right": 0.95, "top": 0.95}
             size_hint: None, None
-            size: dp(100), dp(100)
+            size: dp(60), dp(60)
             md_bg_color: app.theme_cls.primary_color
             icon_color: 1, 1, 1, 1
             ripple_color: 1, 1, 1, 0.3
-            elevation: 12
-            shadow_radius: dp(20)
-            shadow_offset: (0, dp(5))
-            icon_size: '60sp'
+            elevation: 8
+            shadow_radius: dp(15)
+            shadow_offset: (0, dp(3))
+            icon_size: '32sp'
             on_press:
-                root.manager.current = 'settings'
+                root.go_settings()
         
         MDBoxLayout: 
             orientation: 'vertical'     
-            padding: '40dp' 
-            spacing: '40dp'
+            padding: '30dp' 
+            spacing: '25dp'
             pos_hint: {'center_x': 0.5, 'center_y': 0.5}
-            size_hint: 0.9, 0.9
+            size_hint: 0.85, 0.85
             
-            # Заголовок игры
+            # Заголовок игры с улучшенным дизайном
             MDLabel:
-                text: "КОСМИЧЕСКАЯ\nСТРЕЯЛКА"
-                font_size: '48sp'
+                text: "КОСМИЧЕСКАЯ\nСТРЕЛЯЛКА"
+                font_size: '52sp'
                 bold: True
                 color: app.theme_cls.primary_color
                 halign: 'center'
                 size_hint_y: None
-                height: dp(120)
+                height: dp(130)
                 canvas.before:
                     Color:
-                        rgba: 0, 0, 0, 0.3
+                        rgba: 0, 0, 0, 0.4
                     RoundedRectangle:
-                        size: self.width + dp(80), self.height + dp(50)
-                        pos: self.x - dp(40), self.y - dp(25)
-                        radius: [dp(15)]
+                        size: self.width + dp(60), self.height + dp(40)
+                        pos: self.x - dp(30), self.y - dp(20)
+                        radius: [dp(20)]
+                    Color:
+                        rgba: app.theme_cls.primary_color
+                    Line:
+                        width: dp(2)
+                        rounded_rectangle: self.x - dp(32), self.y - dp(22), self.width + dp(64), self.height + dp(44), dp(22)
             
-            # Логотип ракеты
+            # Логотип ракеты с эффектом свечения
             MDFloatLayout:
                 size_hint_y: None
-                height: dp(250)
+                height: dp(200)
                 
                 Image:
                     source: 'assets/images/rocket.png'
                     size_hint: None, None
-                    size: dp(180), dp(180)
+                    size: dp(160), dp(160)
                     pos_hint: {'center_x': 0.5, 'center_y': 0.5}
                     allow_stretch: True
+                    canvas.before:
+                        Color:
+                            rgba: 0.3, 0.6, 1, 0.3
+                        Ellipse:
+                            size: dp(180), dp(180)
+                            pos: self.center_x - dp(90), self.center_y - dp(90)
             
-            # Кнопка PLAY с улучшенным дизайном
+            # Кнопка ИГРАТЬ с улучшенным дизайном
             MDRaisedButton:
-                text: "PLAY"
-                font_size: '42sp'
+                id: play_btn
+                text: "ИГРАТЬ"
+                font_size: '36sp'
                 bold: True
                 size_hint: None, None
-                width: dp(280)
-                height: dp(90)
+                width: dp(320)
+                height: dp(100)
                 pos_hint: {'center_x': 0.5}
                 md_bg_color: app.theme_cls.primary_color
                 text_color: 1, 1, 1, 1
-                elevation: 15
-                shadow_radius: dp(25)
-                shadow_offset: (0, dp(6))
+                elevation: 20
+                shadow_radius: dp(30)
+                shadow_offset: (0, dp(8))
                 ripple_color: 1, 1, 1, 0.4
                 canvas.after:
                     Color:
-                        rgba: 1, 1, 1, 0.15
+                        rgba: 1, 1, 1, 0.2
                     RoundedRectangle:
                         size: self.size
                         pos: self.pos
-                        radius: [dp(15)]
+                        radius: [dp(20)]
                 on_press:
-                    root.manager.current = 'game'
+                    root.go_game()
+            
+            # High Score с красивым оформлением
+            MDFloatLayout:
+                size_hint_y: None
+                height: dp(50)
+                canvas.before:
+                    Color:
+                        rgba: 0, 0, 0, 0.3
+                    RoundedRectangle:
+                        size: dp(200), dp(40)
+                        pos: self.center_x - dp(100), self.center_y - dp(20)
+                        radius: [dp(20)]
+                
+                MDLabel:
+                    text: root.high_score_text
+                    font_size: '20sp'
+                    color: 1, 0.8, 0, 1
+                    halign: 'center'
+                    pos_hint: {'center_x': 0.5, 'center_y': 0.5}
+                    bold: True
+            
+            # Кнопки меню в ряду
+            MDBoxLayout:
+                orientation: 'horizontal'
+                spacing: '15dp'
+                size_hint_y: None
+                height: dp(80)
+                pos_hint: {'center_x': 0.5}
+                
+                Widget:
+                    size_hint_x: 1
+                
+                MDRaisedButton:
+                    text: "ВЫХОД"
+                    font_size: '20sp'
+                    bold: True
+                    size_hint: None, None
+                    width: dp(150)
+                    height: dp(70)
+                    md_bg_color: app.theme_cls.error_color
+                    text_color: 1, 1, 1, 1
+                    elevation: 12
+                    shadow_radius: dp(18)
+                    shadow_offset: (0, dp(4))
+                    ripple_color: 1, 1, 1, 0.3
+                    canvas.after:
+                        Color:
+                            rgba: 1, 1, 1, 0.15
+                        RoundedRectangle:
+                            size: self.size
+                            pos: self.pos
+                            radius: [dp(15)]
+                    on_press:
+                        root.exit_app()
+                
+                Widget:
+                    size_hint_x: 1
             
             # Информация о версии
             MDLabel:
                 text: "v1.0 • SPACE SHOOTER"
-                font_size: '16sp'
+                font_size: '14sp'
                 color: app.theme_cls.secondary_text_color
                 halign: 'center'
                 size_hint_y: None
-                height: dp(30)
+                height: dp(25)
 
 <Ship>:
     size_hint: None, None

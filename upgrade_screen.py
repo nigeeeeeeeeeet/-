@@ -13,6 +13,7 @@ from kivy.metrics import dp
 from kivy.clock import Clock
 from typing import Dict, Any, Optional
 from upgrade_system import upgrade_system
+from kivymd.app import MDApp
 
 
 class UpgradeCard(MDCard):
@@ -115,9 +116,19 @@ class UpgradeScreen(MDScreen):
         
     def on_enter(self, *args) -> None:
         """Вызывается при входе на экран"""
-        # Получаем очки из игры
-        from main import SCORE
-        self.available_score = SCORE
+        # Получаем очки из игры без циклического импорта
+        app = MDApp.get_running_app()
+        if hasattr(app, 'sm') and app.sm:
+            game_screen = app.sm.get_screen('game')
+            if hasattr(game_screen, 'get_score'):
+                self.available_score = game_screen.get_score()
+            else:
+                # Fallback через глобальную переменную
+                from config import SCORE
+                self.available_score = SCORE
+        else:
+            from config import SCORE
+            self.available_score = SCORE
         
         self._build_ui()
         self._update_all_cards()

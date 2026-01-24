@@ -12,7 +12,7 @@ from random import randint, choice, uniform
 from kivymd.uix.button import MDFlatButton
 from kivymd.uix.dialog import MDDialog
 from kivy.core.window import Keyboard
-from kivy.properties import NumericProperty, ObjectProperty, ListProperty
+from kivy.properties import NumericProperty, ObjectProperty, ListProperty, StringProperty
 from kivymd.uix.floatlayout import MDFloatLayout
 from kivymd.uix.fitimage import FitImage
 from kivy.animation import Animation
@@ -471,6 +471,10 @@ class GameScreen(MDScreen):
         self.ids.front.pos = (0, 0)
         self.ids.interface.pos = (0, 0)
         
+        # Восстанавливаем корабль, если он был удален
+        if self.ids.ship not in self.ids.front.children:
+            self.ids.front.add_widget(self.ids.ship)
+        
         self.updateEvent = Clock.schedule_interval(self.update, 1 / FPS)
         # головний корабель
         self.ship = self.ids.ship
@@ -530,10 +534,19 @@ class GameScreen(MDScreen):
         SCORE += points
         if SCORE > HIGH_SCORE:
             HIGH_SCORE = SCORE
+    
+    def get_score(self) -> int:
+        """Получить текущий счет"""
+        global SCORE
+        return SCORE
 
     def update(self, dt: float) -> None:
         global RAPID_FIRE_ACTIVE, MULTI_SHOT_ACTIVE, SCORE, WAVE_NUMBER
         
+        # Проверяем, что корабль существует
+        if not self.ship or self.ship.parent is None:
+            return
+            
         # головний корабель
         self.ship.update(dt, self.eventkeys)
         
@@ -932,6 +945,16 @@ class GameScreen(MDScreen):
             self._death_update_event = None
         self._pending_game_over = False
 
+        # Полная очистка всех игровых объектов
+        self.enemyShips.clear()
+        self.bullets.clear()
+        self.powerups.clear()
+        self.asteroids.clear()
+        self.explosion_system.clear()
+        
+        # Очищаем все виджеты с игрового поля
+        self.ids.front.clear_widgets()
+        
         # Переходим на экран game over
         self.manager.current = 'game_over'
 
@@ -1146,18 +1169,53 @@ class GameOverScreen(MDScreen):
 
 
 class MainScreen(MDScreen):
+    high_score_text = StringProperty("HIGH SCORE: 0")
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.particles = []
+        self._particles_event = None
+        self._pulse_event = None
 
     def on_enter(self, *args):
+        global HIGH_SCORE
+        self.high_score_text = f"HIGH SCORE: {HIGH_SCORE}"
         self.start_animations()
         self.play_menu_music()
         return super().on_enter(*args)
 
     def on_leave(self, *args):
+        if self._pulse_event is not None:
+            self._pulse_event.cancel()
+            self._pulse_event = None
+        if self._particles_event is not None:
+            self._particles_event.cancel()
+            self._particles_event = None
+
+        play_btn = self.ids.get('play_btn') if hasattr(self, 'ids') else None
+        if play_btn is not None:
+            Animation.cancel_all(play_btn)
+
+        self.particles.clear()
         self.stop_menu_music()
         return super().on_leave(*args)
+
+    def go_game(self) -> None:
+        if self.manager:
+            self.manager.current = 'game'
+
+    def go_settings(self) -> None:
+        if self.manager:
+            self.manager.current = 'settings'
+
+    def go_upgrades(self) -> None:
+        if self.manager:
+            self.manager.current = 'upgrades'
+
+    def exit_app(self) -> None:
+        app = MDApp.get_running_app()
+        if app is not None:
+            app.stop()
 
     def play_menu_music(self):
         global BACKGROUND_MUSIC, SOUND_ENABLED, VOLUME
@@ -1178,19 +1236,24 @@ class MainScreen(MDScreen):
             BACKGROUND_MUSIC = None
 
     def start_animations(self):
-        Clock.schedule_once(self.pulse_play_button, 0.5)
-        Clock.schedule_interval(self.animate_particles, 0.1)
+        if self._pulse_event is not None:
+            self._pulse_event.cancel()
+        if self._particles_event is not None:
+            self._particles_event.cancel()
+
+        self._pulse_event = Clock.schedule_once(self.pulse_play_button, 0.5)
+        self._particles_event = Clock.schedule_interval(self.animate_particles, 0.1)
 
     def pulse_play_button(self, dt):
-        for widget in self.walk():
-            if hasattr(widget, 'text') and widget.text == "PLAY":
-                Animation.cancel_all(widget)
-                # У MDRaisedButton нет scale, используем opacity
-                pulse = Animation(opacity=0.75, duration=0.6) + Animation(opacity=1.0, duration=0.6)
-                pulse.repeat = True
-                widget.bind(on_press=self.stop_pulse)
-                pulse.start(widget)
-                break
+        play_btn = self.ids.get('play_btn') if hasattr(self, 'ids') else None
+        if play_btn is None:
+            return
+
+        Animation.cancel_all(play_btn)
+        pulse = Animation(opacity=0.75, duration=0.6) + Animation(opacity=1.0, duration=0.6)
+        pulse.repeat = True
+        play_btn.bind(on_press=self.stop_pulse)
+        pulse.start(play_btn)
 
     def stop_pulse(self, instance):
         Animation.cancel_all(instance)
